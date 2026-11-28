@@ -136,6 +136,21 @@ docker compose logs --since 10m crawler | grep -iE 'ChromeDriver|SessionNotCreat
 
 ## 5. Cloudflare 〔사용자〕
 
+> **2026-11-28 결정 — 운영 도메인을 바꾼다**(`allofdophamin` 은 철자 오류). 아래 5-0 이 5-1·5-3 과 6-5 를 대신한다. 새 도메인을 `$NEW` 로 적는다.
+>
+> 5-0 〔사용자〕 새 도메인 준비
+> - Cloudflare 에서 사면(Domain Registration) 존이 처음부터 Cloudflare 에 있어 네임서버 단계가 없다. 다른 곳에서 샀다면 그곳 네임서버를 Cloudflare 가 준 2개로 바꾼다.
+> - 터널 메뉴는 Zero Trust Free 활성화가 필요하다. 활성화 화면이 카드·약관 동의를 요구한다(요금 0원, 무료 한도 초과분만 청구).
+> - 5-2 의 옛 레코드(메일·옛 Vercel IP)는 옮기지 않는다. 웹은 Vercel → 프로젝트 → Domains 에 `$NEW` 를 더하고 Vercel 이 안내하는 레코드를 프록시 끔으로 넣는다.
+> - `api.$NEW` 는 A 레코드 없이 처음부터 터널 Public Hostname 으로 만든다(5-5 에서 `api-mac` 대신 `api`). EC2 를 가리킬 일이 없다.
+> - main-server `.env`: `CORS_EXTRA_ORIGINS=https://$NEW,https://www.$NEW` → `docker compose up -d api`. 웹의 Vercel 프록시가 Origin 을 그대로 넘겨서, 없으면 POST 가 403 이 된다.
+>
+> 6-5 대체 〔사용자〕 Vercel → 프로젝트 → Settings → Environment Variables: `API_ORIGIN=https://api.$NEW` → Redeploy. 웹은 브라우저가 아니라 Vercel 서버가 이 주소로 백엔드를 부르므로 DNS 캐시 꼬리 없이 재배포 즉시 넘어간다. 옛 도메인으로 들어온 사용자도 같은 프록시를 타서 맥 백엔드로 간다.
+> - 그래서 §7 브리지는 옛 `api.allofdophamin.com` 을 직접 부르는 클라이언트(배포 전 모바일 APK)용일 뿐이다. 스토어 배포 전이면 건너뛰어도 된다.
+> - 모바일: `apps/mobile/eas.json` 의 `EXPO_PUBLIC_API_BASE_URL` 을 `https://api.$NEW` 로 바꾸고 다시 빌드한다(빌드 시 고정되는 값).
+> - 그 밖에 옛 도메인을 적은 곳: back `monitoring/prometheus.yml`, AI `recommendation/serving/deploy.env.example`(주석), 웹 프록시의 기본값 `API_ORIGIN`.
+
+
 5-1 Gabia → DNS 관리 → `api` A 레코드 **TTL 300** 으로 먼저 낮춘다.
 5-2 dash.cloudflare.com → Add a domain → `allofdophamin.com` → Free. 가져온 레코드를 아래와 같게 맞춘다.
 
