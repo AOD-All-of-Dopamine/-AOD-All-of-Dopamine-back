@@ -315,7 +315,7 @@ sudo install -m 755 backup/aod-backup.sh /usr/local/sbin/aod-backup.sh
 sudo install -m 644 backup/aod-backup.service backup/aod-backup.timer /etc/systemd/system/
 sudo systemd-analyze verify /etc/systemd/system/aod-backup.service /etc/systemd/system/aod-backup.timer && echo UNITS-OK
 sudo systemctl daemon-reload && sudo systemctl enable --now aod-backup.timer
-systemctl list-timers aod-backup.timer --no-pager                             # 성공: NEXT 가 03:30 KST(PDT 로 표시될 수 있음)
+systemctl list-timers aod-backup.timer --no-pager                             # 성공: NEXT 가 04:15 KST(PDT 로 표시될 수 있음)
 sudo systemctl start aod-backup.service && journalctl -u aod-backup -n 3 --no-pager   # 성공: OK /srv/aod-backups/aod-….dump
 ```
 8-2 오프사이트(R2) — 〔사용자〕 Cloudflare R2 → 버킷 `aod-backups` 생성 → 수명주기 규칙 "7일 뒤 삭제" → R2 API 토큰(Object Read & Write, 이 버킷만). 〔사용자 터미널, main-server〕

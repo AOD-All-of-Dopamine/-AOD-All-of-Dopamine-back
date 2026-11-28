@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# AOD Postgres 일일 백업 — systemd aod-backup.timer 가 03:30 KST 에 부른다(설계 §10).
+# AOD Postgres 일일 백업 — systemd aod-backup.timer 가 04:15 KST 에 부른다(chansu-backup 03:30 과 겹치지 않게)(설계 §10).
 #   pg_dump(커스텀 포맷) → $AOD_BACKUP_DIR, $AOD_BACKUP_KEEP_DAYS 일 보관.
 #   rclone 리모트 r2: 가 설정돼 있으면 r2:aod-backups/ 에도 복사한다(오프사이트).
 set -euo pipefail

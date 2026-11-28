@@ -1,8 +1,8 @@
 [Unit]
-Description=AOD Postgres 일일 백업 타이머 (03:30 KST)
+Description=AOD Postgres 일일 백업 타이머 (04:15 KST)
 
 [Timer]
-OnCalendar=*-*-* 03:30:00 Asia/Seoul
+OnCalendar=*-*-* 04:15:00 Asia/Seoul
 Persistent=true
 
 [Install]
