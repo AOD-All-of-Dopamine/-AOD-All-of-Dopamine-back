@@ -152,7 +152,7 @@ docker compose logs --since 10m crawler | grep -iE 'ChromeDriver|SessionNotCreat
 > 4. 〔맥〕 `docker compose build api && docker compose up -d api cloudflared` → `docker compose logs cloudflared | grep -c 'Registered tunnel connection'`(성공: 4)
 > 5. 〔PC〕 `curl -fsS https://api.$NEW/actuator/health`(성공: UP)
 > 6. 〔사용자〕 Vercel → 프로젝트 → Domains 에 `$NEW`·`www.$NEW` 추가(안내 레코드를 Cloudflare 에 프록시 끔으로). Settings → Environment Variables: `API_ORIGIN=https://api.$NEW` → Redeploy.
-> 7. 〔PC〕 `curl -fsS "https://$NEW/api/works?domain=MOVIE&size=1" | head -c 120` → 6B 해제: 〔맥〕 `.env` 의 `COMPOSE_FILE=` 줄 삭제 → `docker compose up -d api` → `sudo systemctl disable --now aod-api-fw`. 〔사용자〕 API EC2 종료 · EIP `13.125.165.117` 릴리스.
+> 7. 〔PC〕 `curl -fsS "https://$NEW/api/works?domain=MOVIE&size=1" | head -c 120`(6B 는 2026-11-28 에 이미 해제했다)
 > 8. 코드의 옛 도메인 일괄 치환(각 레포에서, 그 뒤 커밋):
 >    ```bash
 >    NEW=example.com
@@ -188,6 +188,8 @@ curl -fsS https://api.allofdophamin.com/actuator/health -o /dev/null -w '%{http_
 ```
 
 ## 6B. 도메인 전까지 — EC2 는 nginx 입구만, 나머지는 전부 맥(2026-11-28 채택)
+
+> **실제 결과(2026-11-28 전환):** 전환 도중 `allofdophamin.com` 이 이미 만료(2026-11-25 가비아가 NS 를 `expireddomain.zone` 으로 교체 — 웹·API 모두 파킹 IP)된 것을 발견했다. 사용자 결정 "갱신 안 해, EC2 도 끄자" → 6B-6(nginx 교체) 생략, **API EC2 까지 중지**, 맥은 6B-5 뒤 6B-0 을 되돌렸다(`COMPOSE_FILE` 줄 삭제 · `aod-api-fw` 비활성). 새 도메인(§5-0)까지 공개 경로는 없고 맥의 api · crawler · 추천은 내부에서만 돈다. 아래 절차는 기록용.
 
 사용자 결정: "도메인 빼고 전부". EC2 ↔ main-server 는 Tailscale DERP(tok) 경유로 왕복 140–200 ms(직접 연결 안 됨)라, DB 를 넘기는 §7 브리지는 SQL 마다 그 지연을 먹어 못 쓴다. 대신 API 를 DB 옆(맥)에서 돌리고 EC2 nginx 가 요청당 한 번만 tailnet 으로 넘긴다. 웹·모바일·Vercel 은 그대로(`api.allofdophamin.com`). 끝나면 RDS·크롤러 EC2 를 끄고, API EC2 는 nginx 입구로만 도메인 전환까지 둔다. 파일: `docker-compose.bridge.yml`, `bridge/aod-api-fw.service`, `bridge/nginx-api-to-mac.conf`.
 
@@ -349,8 +351,8 @@ sudo systemctl disable --now aod-rec-fw
 sudo iptables -t raw -D PREROUTING -i tailscale0 -p tcp -d 100.98.241.81 --dport 8080 ! -s 100.126.116.57 -j DROP 2> /dev/null || true
 docker compose -f ~/-AOD-All-of-Dopamine-back/deploy/main-server/docker-compose.yml exec -T api curl -fsS http://rec-router:8080/health | head -c 60; echo
 ```
-〔사용자〕 AWS 콘솔(리전 ap-northeast-2)
-1. EC2 2대 **종료(terminate)** — 연결 EBS 삭제 확인
+〔사용자〕 AWS 콘솔(리전 ap-northeast-2) — **RDS 는 일시 중지 7일 뒤 자동으로 다시 켜지므로 그 전에** 지운다(2026-11-28 중지 → 12-05 전)
+1. EC2 2대(AOD_API `i-0718dec7cc7bf2037` · AOD_CRAWLER `i-002fc7e72046db418`) **종료(terminate)** — 연결 EBS 삭제 확인
 2. RDS `aod-database` 삭제 — 최종 스냅샷 생략(맥 복원 검증 + PC 사본), 남은 자동·수동 스냅샷도 삭제
 3. Elastic IP `13.125.165.117` 릴리스
 4. ECR `aod-api` · `aod-crawler` 삭제
