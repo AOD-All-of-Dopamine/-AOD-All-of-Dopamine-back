@@ -136,20 +136,31 @@ docker compose logs --since 10m crawler | grep -iE 'ChromeDriver|SessionNotCreat
 
 ## 5. Cloudflare 〔사용자〕
 
-> **2026-11-28 결정 — 운영 도메인을 바꾼다**(`allofdophamin` 은 철자 오류). 아래 5-0 이 5-1·5-3 과 6-5 를 대신한다. 새 도메인을 `$NEW` 로 적는다.
+> **2026-11-28 결정 — 운영 도메인을 바꾼다**(`allofdophamin` 은 철자 오류). 그 전에 AWS 부터 끈다: 임시 공개 경로는 Tailscale Funnel(**§6F**). 새 도메인을 산 뒤에는 아래 5-0 을 5-1~5-7 대신 따른다. 새 도메인을 `$NEW` 로 적는다.
 >
-> 5-0 〔사용자〕 새 도메인 준비
-> - Cloudflare 에서 사면(Domain Registration) 존이 처음부터 Cloudflare 에 있어 네임서버 단계가 없다. 다른 곳에서 샀다면 그곳 네임서버를 Cloudflare 가 준 2개로 바꾼다.
-> - 터널 메뉴는 Zero Trust Free 활성화가 필요하다. 활성화 화면이 카드·약관 동의를 요구한다(요금 0원, 무료 한도 초과분만 청구).
-> - 5-2 의 옛 레코드(메일·옛 Vercel IP)는 옮기지 않는다. 웹은 Vercel → 프로젝트 → Domains 에 `$NEW` 를 더하고 Vercel 이 안내하는 레코드를 프록시 끔으로 넣는다.
-> - `api.$NEW` 는 A 레코드 없이 처음부터 터널 Public Hostname 으로 만든다(5-5 에서 `api-mac` 대신 `api`). EC2 를 가리킬 일이 없다.
-> - main-server `.env`: `CORS_EXTRA_ORIGINS=https://$NEW,https://www.$NEW` → `docker compose up -d api`. 웹의 Vercel 프록시가 Origin 을 그대로 넘겨서, 없으면 POST 가 403 이 된다.
->
-> 6-5 대체 〔사용자〕 Vercel → 프로젝트 → Settings → Environment Variables: `API_ORIGIN=https://api.$NEW` → Redeploy. 웹은 브라우저가 아니라 Vercel 서버가 이 주소로 백엔드를 부르므로 DNS 캐시 꼬리 없이 재배포 즉시 넘어간다. 옛 도메인으로 들어온 사용자도 같은 프록시를 타서 맥 백엔드로 간다.
-> - 그래서 §7 브리지는 옛 `api.allofdophamin.com` 을 직접 부르는 클라이언트(배포 전 모바일 APK)용일 뿐이다. 스토어 배포 전이면 건너뛰어도 된다.
-> - 모바일: `apps/mobile/eas.json` 의 `EXPO_PUBLIC_API_BASE_URL` 을 `https://api.$NEW` 로 바꾸고 다시 빌드한다(빌드 시 고정되는 값).
-> - 그 밖에 옛 도메인을 적은 곳: back `monitoring/prometheus.yml`, AI `recommendation/serving/deploy.env.example`(주석), 웹 프록시의 기본값 `API_ORIGIN`.
-
+> 5-0 새 도메인을 산 뒤(§6F 를 마친 상태에서)
+> 1. 〔사용자〕 Cloudflare 에서 사면 존이 처음부터 Cloudflare 에 있다. 다른 곳에서 샀다면 그곳 네임서버를 Cloudflare 가 준 2개로 바꾸고 존이 Active 가 될 때까지 기다린다.
+> 2. 〔사용자〕 Zero Trust Free 활성화(카드·약관 동의 — 요금 0원, 무료 한도 초과분만 청구). 그 뒤 터널 `aod-main-server` 생성, Public Hostname: `api` · `$NEW` · `HTTP` · `api:8080`. 옛 레코드(메일·옛 Vercel IP)는 옮기지 않는다.
+> 3. 〔사용자 터미널, main-server〕 토큰은 채팅에 쓰지 않는다
+>    ```bash
+>    cd ~/-AOD-All-of-Dopamine-back/deploy/main-server
+>    read -rs -p 'tunnel token: ' T; echo
+>    sed -i "s|^CF_TUNNEL_TOKEN=.*|CF_TUNNEL_TOKEN=$T|; s|^COMPOSE_PROFILES=.*|COMPOSE_PROFILES=tunnel|" .env; unset T
+>    grep -q "^CORS_EXTRA_ORIGINS=" .env || echo "CORS_EXTRA_ORIGINS=" >> .env   # 2026-11-02 에 만든 .env 엔 이 줄이 없다
+>    sed -i "s|^CORS_EXTRA_ORIGINS=.*|CORS_EXTRA_ORIGINS=https://$NEW,https://www.$NEW|" .env
+>    ```
+> 4. 〔맥〕 `docker compose build api && docker compose up -d api cloudflared` → `docker compose logs cloudflared | grep -c 'Registered tunnel connection'`(성공: 4)
+> 5. 〔PC〕 `curl -fsS https://api.$NEW/actuator/health`(성공: UP)
+> 6. 〔사용자〕 Vercel → 프로젝트 → Domains 에 `$NEW`·`www.$NEW` 추가(안내 레코드를 Cloudflare 에 프록시 끔으로). Settings → Environment Variables: `API_ORIGIN=https://api.$NEW` → Redeploy.
+> 7. 〔PC〕 `curl -fsS "https://$NEW/api/works?domain=MOVIE&size=1" | head -c 120` → 〔맥〕 Funnel 끄기 `tailscale funnel --https=8443 off`
+> 8. 코드의 옛 도메인 일괄 치환(각 레포에서, 그 뒤 커밋):
+>    ```bash
+>    NEW=example.com
+>    sed -i "s/allofdophamin[.]com/$NEW/g" -- -AOD-All-of-Dopamine-api/monitoring/prometheus.yml                     # back
+>    sed -i "s/allofdophamin[.]com/$NEW/g" apps/mobile/eas.json apps/mobile/.env.example "apps/web/api/[...path].ts"  # front
+>    sed -i "s/allofdophamin[.]com/$NEW/g" recommendation/serving/deploy.env.example                                 # AI(주석)
+>    ```
+>    모바일은 `eas.json` 이 빌드 시 고정되므로 다시 빌드한다. 옛 `allofdophamin.com` 은 Vercel 에 남겨 두면 그 주소로 들어온 사용자도 같은 프록시로 맥 백엔드에 간다(백엔드 CORS 기본 목록에 있음).
 
 5-1 Gabia → DNS 관리 → `api` A 레코드 **TTL 300** 으로 먼저 낮춘다.
 5-2 dash.cloudflare.com → Add a domain → `allofdophamin.com` → Free. 가져온 레코드를 아래와 같게 맞춘다.
@@ -175,6 +186,36 @@ nslookup -type=NS allofdophamin.com 1.1.1.1                                   # 
 curl -fsS https://api-mac.allofdophamin.com/actuator/health                    # 성공: {"status":"UP"
 curl -fsS https://api.allofdophamin.com/actuator/health -o /dev/null -w '%{http_code}\n'   # 성공: 200 (아직 EC2)
 ```
+
+## 6F. 전환 — Funnel 임시 경로(새 도메인 전, 2026-11-28)
+
+웹은 브라우저가 아니라 Vercel 서버리스 프록시(`apps/web/api/[...path].ts`)가 `API_ORIGIN` 으로 백엔드를 부른다. 그래서 전환은 DNS 가 아니라 Vercel 환경변수 하나다. 공개 주소는 main-server 의 Tailscale Funnel 8443(443 은 chansu, 10000 은 Easy Bible). `$FUNNEL` = `main-server.<tailnet>.ts.net:8443`. §7 브리지는 하지 않는다(옛 api 호스트를 직접 부르는 건 배포 전 모바일 APK 뿐). `PG_PUBLISH` 는 127.0.0.1 그대로.
+
+6F-0 사전 — 다운타임 없음
+- 〔맥〕 추천 스택이 옛 공개 API·RDS 를 부르지 않는지 확인(`deploy.env` 의 `*_CATALOG_URL`·DB 호스트). 부르면 `http://api:8080`·aod-postgres 로 먼저 바꾼다.
+- 〔맥〕 리허설 데이터로 미리 연다:
+  ```bash
+  docker compose up -d api
+  tailscale funnel --bg --https=8443 http://127.0.0.1:18080
+  tailscale funnel status
+  ```
+- 〔PC〕 `curl -fsS https://$FUNNEL/actuator/health`(성공: UP) · `curl -fsS "https://$FUNNEL/api/works?domain=MOVIE&size=1" | head -c 120`
+- 〔사용자〕 크롬에서 AWS 콘솔(ap-northeast-2)·Vercel 로그인
+
+6F-1 〔사용자〕 AWS 콘솔 → EC2 → 크롤러 인스턴스·API 인스턴스(`i-0718dec7cc7bf2037`) **중지**. ← 다운타임 시작
+6F-2 〔맥〕 `docker compose stop api crawler`
+6F-3 〔사용자, 맥 세션에서 `!`〕 최종 덤프 — 한 줄로(`!` 는 셸 상태가 이어지지 않는다):
+```bash
+cd ~/-AOD-All-of-Dopamine-back/deploy/main-server && export RDS_HOST=$(grep '^RDS_HOST=' .env | cut -d= -f2-) STAMP=$(TZ=Asia/Seoul date +%Y%m%d-%H%M) && docker run --rm -v "$HOME/.pgpass-rds:/pgpass:ro" -e PGPASSFILE=/pgpass -v /srv/aod-backups:/out postgres:17 pg_dump -h "$RDS_HOST" -U postgres -d postgres -Fd -j4 -Z1 -f "/out/rds-$STAMP" && docker run --rm -v "$HOME/.pgpass-rds:/pgpass:ro" -e PGPASSFILE=/pgpass -v "$PWD/verify.sql:/verify.sql:ro" postgres:17 psql -h "$RDS_HOST" -U postgres -d postgres -X -q -At -F ' ' -f /verify.sql > "/srv/aod-backups/rds-$STAMP.verify" && wc -l < "/srv/aod-backups/rds-$STAMP.verify" && echo "STAMP=$STAMP"
+```
+성공: `18` 과 `STAMP=…`. 그 STAMP 를 맥 세션에 알린다.
+6F-4 〔맥〕 §3-2 복원 → §3-3 검증(**`IDENTICAL` 필수**) → §3-4 이름 교체 → `docker compose up -d api crawler` → `curl -fsS http://127.0.0.1:18080/actuator/health`
+6F-5 〔PC〕 `curl -fsS https://$FUNNEL/actuator/health`
+6F-6 〔사용자 또는 Claude(크롬)〕 Vercel → 프로젝트(`aod-all-of-dopamine-front`, 팀 dfdfg42s) → Settings → Environment Variables → `API_ORIGIN` = `https://$FUNNEL`(Production) → Deployments → 최신 Production → Redeploy. ← 다운타임 끝
+6F-7 〔PC〕 `curl -fsS "https://allofdophamin.com/api/works?domain=MOVIE&size=1" | head -c 120` · 〔사용자〕 웹에서 로그인 · 좋아요 1회
+6F-8 〔사용자〕 AWS 콘솔 → RDS → `aod-database` **일시 중지**(7일 뒤 자동 재시작 — 그 전에 §9 삭제). 이어서 §8 백업. §9 는 D+2(브리지·`api-mac` 관련 줄은 건너뜀).
+
+롤백(6F-6 이후): Vercel `API_ORIGIN` 을 `https://api.allofdophamin.com` 으로 되돌리고 Redeploy → RDS·EC2 다시 시작. 그 사이 맥 DB 에 들어온 쓰기는 유실.
 
 ## 6. 전환 — 다운타임 15~25분
 
