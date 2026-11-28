@@ -1,0 +1,7 @@
+# 새 도메인을 사기 전까지만 쓴다(런북 §6B). EC2 의 nginx(api.allofdophamin.com, TLS 종단)가
+# tailnet 으로 이 api 를 부른다. 켜기: .env 에 COMPOSE_FILE=docker-compose.yml:docker-compose.bridge.yml
+# 포트는 bridge/aod-api-fw.service 가 EC2 노드(100.126.116.57) 외에는 막는다 — Docker 게시 포트는 ufw 를 우회하므로.
+services:
+  api:
+    ports:
+      - "100.98.241.81:18080:8080"

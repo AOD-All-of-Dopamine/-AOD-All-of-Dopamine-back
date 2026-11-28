@@ -136,9 +136,9 @@ docker compose logs --since 10m crawler | grep -iE 'ChromeDriver|SessionNotCreat
 
 ## 5. Cloudflare 〔사용자〕
 
-> **2026-11-28 결정 — 운영 도메인을 바꾼다**(`allofdophamin` 은 철자 오류). 그 전에 AWS 부터 끈다: 임시 공개 경로는 Tailscale Funnel(**§6F**). 새 도메인을 산 뒤에는 아래 5-0 을 5-1~5-7 대신 따른다. 새 도메인을 `$NEW` 로 적는다.
+> **2026-11-28 결정 — 운영 도메인을 바꾼다**(`allofdophamin` 은 철자 오류). 그 전에 AWS 를 최대한 끈다: **§6B**(EC2 는 nginx 입구만, API·DB·크롤러는 맥). §6F(Funnel)는 느려서 택하지 않았다. 새 도메인을 산 뒤에는 아래 5-0 을 5-1~5-7 대신 따른다. 새 도메인을 `$NEW` 로 적는다.
 >
-> 5-0 새 도메인을 산 뒤(§6F 를 마친 상태에서)
+> 5-0 새 도메인을 산 뒤(§6B 를 마친 상태에서)
 > 1. 〔사용자〕 Cloudflare 에서 사면 존이 처음부터 Cloudflare 에 있다. 다른 곳에서 샀다면 그곳 네임서버를 Cloudflare 가 준 2개로 바꾸고 존이 Active 가 될 때까지 기다린다.
 > 2. 〔사용자〕 Zero Trust Free 활성화(카드·약관 동의 — 요금 0원, 무료 한도 초과분만 청구). 그 뒤 터널 `aod-main-server` 생성, Public Hostname: `api` · `$NEW` · `HTTP` · `api:8080`. 옛 레코드(메일·옛 Vercel IP)는 옮기지 않는다.
 > 3. 〔사용자 터미널, main-server〕 토큰은 채팅에 쓰지 않는다
@@ -152,7 +152,7 @@ docker compose logs --since 10m crawler | grep -iE 'ChromeDriver|SessionNotCreat
 > 4. 〔맥〕 `docker compose build api && docker compose up -d api cloudflared` → `docker compose logs cloudflared | grep -c 'Registered tunnel connection'`(성공: 4)
 > 5. 〔PC〕 `curl -fsS https://api.$NEW/actuator/health`(성공: UP)
 > 6. 〔사용자〕 Vercel → 프로젝트 → Domains 에 `$NEW`·`www.$NEW` 추가(안내 레코드를 Cloudflare 에 프록시 끔으로). Settings → Environment Variables: `API_ORIGIN=https://api.$NEW` → Redeploy.
-> 7. 〔PC〕 `curl -fsS "https://$NEW/api/works?domain=MOVIE&size=1" | head -c 120` → 〔맥〕 Funnel 끄기 `tailscale funnel --https=8443 off`
+> 7. 〔PC〕 `curl -fsS "https://$NEW/api/works?domain=MOVIE&size=1" | head -c 120` → 6B 해제: 〔맥〕 `.env` 의 `COMPOSE_FILE=` 줄 삭제 → `docker compose up -d api` → `sudo systemctl disable --now aod-api-fw`. 〔사용자〕 API EC2 종료 · EIP `13.125.165.117` 릴리스.
 > 8. 코드의 옛 도메인 일괄 치환(각 레포에서, 그 뒤 커밋):
 >    ```bash
 >    NEW=example.com
@@ -187,7 +187,43 @@ curl -fsS https://api-mac.allofdophamin.com/actuator/health                    #
 curl -fsS https://api.allofdophamin.com/actuator/health -o /dev/null -w '%{http_code}\n'   # 성공: 200 (아직 EC2)
 ```
 
-## 6F. 전환 — Funnel 임시 경로(새 도메인 전, 2026-11-28)
+## 6B. 도메인 전까지 — EC2 는 nginx 입구만, 나머지는 전부 맥(2026-11-28 채택)
+
+사용자 결정: "도메인 빼고 전부". EC2 ↔ main-server 는 Tailscale DERP(tok) 경유로 왕복 140–200 ms(직접 연결 안 됨)라, DB 를 넘기는 §7 브리지는 SQL 마다 그 지연을 먹어 못 쓴다. 대신 API 를 DB 옆(맥)에서 돌리고 EC2 nginx 가 요청당 한 번만 tailnet 으로 넘긴다. 웹·모바일·Vercel 은 그대로(`api.allofdophamin.com`). 끝나면 RDS·크롤러 EC2 를 끄고, API EC2 는 nginx 입구로만 도메인 전환까지 둔다. 파일: `docker-compose.bridge.yml`, `bridge/aod-api-fw.service`, `bridge/nginx-api-to-mac.conf`.
+
+6B-0 사전 — 다운타임 없음
+〔맥〕
+```bash
+git pull
+grep -q '^COMPOSE_FILE=' .env || echo 'COMPOSE_FILE=docker-compose.yml:docker-compose.bridge.yml' >> .env
+sudo install -m 644 bridge/aod-api-fw.service /etc/systemd/system/ && sudo systemctl daemon-reload && sudo systemctl enable --now aod-api-fw
+sudo iptables -t raw -S PREROUTING | grep 18080          # 성공: DROP 규칙 1줄
+docker compose up -d api && docker compose port api 8080 # 리허설 데이터로 먼저 연다
+```
+〔PC〕 `Test-NetConnection 100.98.241.81 -Port 18080 | Select-Object TcpTestSucceeded` → False(EC2 외엔 막힘)
+〔EC2〕 `curl -s -o /dev/null -w '%{http_code} %{time_total}\n' http://100.98.241.81:18080/actuator/health` → 200
+
+6B-1 〔사용자〕 AWS 콘솔 → EC2 → 크롤러 인스턴스 **중지**(언제 해도 된다 — 덤프 뒤 크롤 쓰기는 다시 수집된다).
+6B-2 〔EC2〕 `docker stop aod-app` ← 다운타임 시작(nginx 502)
+6B-3 〔맥〕 `docker compose stop api crawler`
+6B-4 〔사용자, 맥 세션에서 `!`〕 §6F-3 의 한 줄 최종 덤프 → `18` 과 `STAMP=…` 를 맥 세션에 알린다.
+6B-5 〔맥〕 §3-2 복원 → §3-3 검증(**`IDENTICAL` 필수**) → §3-4 이름 교체 → `docker compose up -d api crawler` → `curl -fsS http://127.0.0.1:18080/actuator/health`
+6B-6 〔EC2〕 nginx 를 맥으로(먼저 `bridge/nginx-api-to-mac.conf` 를 EC2 `~/` 로 scp)
+```bash
+S=/etc/nginx/sites-available/api.allofdophamin.com
+sudo cp -n "$S" "$S.bak-pre-mac"
+sudo cp ~/nginx-api-to-mac.conf "$S"
+sudo nginx -t && sudo systemctl reload nginx
+```
+← 다운타임 끝
+6B-7 〔PC〕 `curl -fsS https://api.allofdophamin.com/actuator/health` · `curl -s -o /dev/null -w '%{time_total}\n' "https://allofdophamin.com/api/works?domain=MOVIE&size=1"` · 〔사용자〕 웹에서 로그인 · 좋아요 1회
+6B-8 〔사용자〕 AWS 콘솔 → RDS → `aod-database` **일시 중지**(7일 뒤 자동 재시작 — 그 전에 삭제). 이어서 §8 백업. D+2 에 §9 중 RDS · 크롤러 EC2 · ECR 만 삭제(API EC2 · EIP 는 §5-0 까지 둔다).
+- GitHub Actions(main 의 `main.yml`)는 아직 main·develop push 때 EC2 에 자동 배포한다. nginx 가 맥을 가리키므로 화면엔 영향이 없지만 쓸모없는 `aod-app` 이 다시 뜬다. GitHub → Actions → "CI/CD Pipeline - API & Crawler" → ⋯ → Disable workflow.
+- 선택: EC2 보안 그룹 인바운드에 UDP 41641(0.0.0.0/0) 허용 → tailscale 직접 연결로 지연이 준다. EC2 에서 `tailscale ping 100.98.241.81` 이 `via DERP` 대신 `via <ip>:<port>` 로 나오면 성공.
+
+롤백(6B-6 이후): 〔EC2〕 `sudo cp "$S.bak-pre-mac" "$S" && sudo nginx -t && sudo systemctl reload nginx && docker start aod-app` → 〔사용자〕 RDS 시작. 그 사이 맥 DB 에 들어온 쓰기는 유실.
+
+## 6F. 전환 — Funnel 임시 경로(새 도메인 전, 2026-11-28)(택하지 않음 — DERP 경유라 느리다. 기록용)
 
 웹은 브라우저가 아니라 Vercel 서버리스 프록시(`apps/web/api/[...path].ts`)가 `API_ORIGIN` 으로 백엔드를 부른다. 그래서 전환은 DNS 가 아니라 Vercel 환경변수 하나다. 공개 주소는 main-server 의 Tailscale Funnel 8443(443 은 chansu, 10000 은 Easy Bible). `$FUNNEL` = `main-server.<tailnet>.ts.net:8443`. §7 브리지는 하지 않는다(옛 api 호스트를 직접 부르는 건 배포 전 모바일 APK 뿐). `PG_PUBLISH` 는 127.0.0.1 그대로.
 
