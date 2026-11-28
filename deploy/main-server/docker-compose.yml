@@ -73,6 +73,8 @@ services:
       REC_ROUTER_BASE_URL: http://rec-router:8080
       REC_ENABLED: ${REC_ENABLED:-true}
       REC_ALLOWED_USERS: ${REC_ALLOWED_USERS:-}
+      # 새 웹 도메인 — Vercel 프록시가 Origin 을 그대로 넘기므로 POST 가 CORS 에 걸리지 않게 여기 더한다
+      APP_CORS_EXTRA_ORIGINS: ${CORS_EXTRA_ORIGINS:-}   # = app.cors.extra-origins (application.properties 는 레포에 없다)
     volumes:
       - aod-api-logs:/var/log/aod
     ports:
