@@ -206,7 +206,11 @@ docker compose up -d api && docker compose port api 8080 # 리허설 데이터�
 6B-1 〔사용자〕 AWS 콘솔 → EC2 → 크롤러 인스턴스 **중지**(언제 해도 된다 — 덤프 뒤 크롤 쓰기는 다시 수집된다).
 6B-2 〔EC2〕 `docker stop aod-app` ← 다운타임 시작(nginx 502)
 6B-3 〔맥〕 `docker compose stop api crawler`
-6B-4 〔사용자, 맥 세션에서 `!`〕 §6F-3 의 한 줄 최종 덤프 → `18` 과 `STAMP=…` 를 맥 세션에 알린다.
+6B-4 〔사용자, 맥 세션에서 `!`〕 최종 덤프. `!` 는 main-server 가 아니라 **macOS 호스트**에서 돌므로 VM 안 스크립트를 부른다:
+```bash
+! orb -m main-server bash ~/-AOD-All-of-Dopamine-back/deploy/main-server/final-dump.sh
+```
+성공: 덤프 크기, `18`, `STAMP=…`(맥 세션이 출력에서 읽는다).
 6B-5 〔맥〕 §3-2 복원 → §3-3 검증(**`IDENTICAL` 필수**) → §3-4 이름 교체 → `docker compose up -d api crawler` → `curl -fsS http://127.0.0.1:18080/actuator/health`
 6B-6 〔EC2〕 nginx 를 맥으로(먼저 `bridge/nginx-api-to-mac.conf` 를 EC2 `~/` 로 scp)
 ```bash
@@ -240,7 +244,7 @@ sudo nginx -t && sudo systemctl reload nginx
 
 6F-1 〔사용자〕 AWS 콘솔 → EC2 → 크롤러 인스턴스·API 인스턴스(`i-0718dec7cc7bf2037`) **중지**. ← 다운타임 시작
 6F-2 〔맥〕 `docker compose stop api crawler`
-6F-3 〔사용자, 맥 세션에서 `!`〕 최종 덤프 — 한 줄로(`!` 는 셸 상태가 이어지지 않는다):
+6F-3 〔사용자, 맥 세션에서 `!`〕 최종 덤프 — 지금은 `final-dump.sh` 를 쓴다(6B-4). 아래 한 줄은 main-server 셸에서 직접 칠 때만:
 ```bash
 cd ~/-AOD-All-of-Dopamine-back/deploy/main-server && export RDS_HOST=$(grep '^RDS_HOST=' .env | cut -d= -f2-) STAMP=$(TZ=Asia/Seoul date +%Y%m%d-%H%M) && docker run --rm -v "$HOME/.pgpass-rds:/pgpass:ro" -e PGPASSFILE=/pgpass -v /srv/aod-backups:/out postgres:17 pg_dump -h "$RDS_HOST" -U postgres -d postgres -Fd -j4 -Z1 -f "/out/rds-$STAMP" && docker run --rm -v "$HOME/.pgpass-rds:/pgpass:ro" -e PGPASSFILE=/pgpass -v "$PWD/verify.sql:/verify.sql:ro" postgres:17 psql -h "$RDS_HOST" -U postgres -d postgres -X -q -At -F ' ' -f /verify.sql > "/srv/aod-backups/rds-$STAMP.verify" && wc -l < "/srv/aod-backups/rds-$STAMP.verify" && echo "STAMP=$STAMP"
 ```
