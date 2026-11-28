@@ -341,7 +341,8 @@ diff /tmp/rc.verify /tmp/live.verify; docker compose exec -T postgres psql -U po
 ## 9. D+2 정리
 
 > **실행 결과(2026-11-28, 사용자 결정으로 D+2 를 기다리지 않고 당일):** IAM `claude-aod-deploy` 삭제 · EC2 2대 종료(리전 볼륨 0) · RDS `aod-database` 삭제(최종 스냅샷·자동 백업 보존 없음) · EIP `13.125.165.117` 릴리스 · ECR `aod-api`·`aod-crawler` 삭제 · 키 페어 `AODkey`·`AOD_key` 삭제 · SG `AOD_Test_database` 삭제.
-> 남긴 것(목록 밖이라 사용자 확인 대기): SG `ec2-rds-1~3`·`rds-ec2-1~3`(서로 참조 — 규칙을 지워야 삭제, 무료) · RDS 수동 스냅샷 `aod-test-database-snapshot`(2025-11, 20 GiB) · ECR `aod-app`(2025-10) · IAM `admin`·`aod_docker`·`aod_ec2_to_ecr` · 맥 `postgres_old`. GitHub 시크릿 · Tailscale `aod-api` 노드 삭제는 사용자.
+> 같은 날 사용자 확인으로 추가 삭제: RDS 수동 스냅샷 `aod-test-database-snapshot`(2025-11, 20 GiB) · ECR `aod-app`(2025-10) — 리전에 RDS 스냅샷·ECR 저장소 0.
+> 남긴 것: SG `ec2-rds-1~3`·`rds-ec2-1~3`(서로 참조 — 규칙을 지워야 삭제, 무료) · IAM `admin`·`aod_docker`·`aod_ec2_to_ecr` · 맥 `postgres_old`. GitHub 시크릿 · Tailscale `aod-api` 노드 삭제는 사용자.
 
 〔맥〕
 ```bash
